@@ -1,0 +1,8 @@
+kaamsathi.db
+kaamsathi.db-journal
+kaamsathi.db-wal
+kaamsathi.db-shm
+.venv/
+__pycache__/
+*.py[cod]
+*.db
