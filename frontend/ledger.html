@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KaamSaathi – खाता</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f6f4ef; color: #222; }
+  header { background: #1f5f4a; color: #fff; padding: 16px; font-size: 1.3rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+  h2 { margin: 0 0 12px; font-size: 1.15rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: #eef5f1; border-radius: 8px; padding: 10px; }
+  .stat b { display: block; font-size: 1.4rem; }
+  button { font-size: 1.1rem; padding: 14px 18px; border: 0; border-radius: 10px; background: #1f5f4a; color: #fff; width: 100%; margin-top: 12px; }
+  .note { font-size: .9rem; color: #555; margin-top: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid #ddd; }
+  .empty { color: #777; padding: 12px 0; }
+</style>
+</head>
+<body>
+<header>KaamSaathi – काम और भुगतान का खाता</header>
+<main>
+  <section class="card">
+    <h2>इस हफ्ते का सारांश <span id="range" style="font-weight:normal;font-size:.85rem"></span></h2>
+    <div class="grid">
+      <div class="stat">काम के दिन<b id="s-days">–</b></div>
+      <div class="stat">कुल घंटे<b id="s-hours">–</b></div>
+      <div class="stat">ओवरटाइम घंटे<b id="s-ot">–</b></div>
+      <div class="stat">एडवांस (₹)<b id="s-adv">–</b></div>
+      <div class="stat">भुगतान मिला (₹)<b id="s-pay">–</b></div>
+    </div>
+    <p class="note" id="s-note"></p>
+    <button id="speak">🔊 सारांश सुनें</button>
+  </section>
+
+  <section class="card">
+    <h2>खाता (दर्ज एंट्री)</h2>
+    <div id="ledger"></div>
+  </section>
+</main>
+
+<script>
+const TYPE_LABELS = {
+  work_hours: "काम के घंटे",
+  overtime: "ओवरटाइम",
+  advance: "एडवांस",
+  payment: "भुगतान"
+};
+let spokenText = "";
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function loadSummary() {
+  try {
+    const r = await fetch("/api/summary");
+    const s = await r.json();
+    document.getElementById("s-days").textContent = s.days_worked;
+    document.getElementById("s-hours").textContent = s.total_hours;
+    document.getElementById("s-ot").textContent = s.total_overtime_hours;
+    document.getElementById("s-adv").textContent = s.total_advances;
+    document.getElementById("s-pay").textContent = s.total_payments;
+    document.getElementById("range").textContent = "(" + s.week_start + " – " + s.week_end + ")";
+    document.getElementById("s-note").textContent = "यह सारांश केवल आपके दर्ज किए गए रिकॉर्ड पर आधारित है।";
+    spokenText = s.spoken_text_hi;
+  } catch (e) {
+    document.getElementById("s-note").textContent = "सारांश लोड नहीं हो सका।";
+  }
+}
+
+async function loadLedger() {
+  const box = document.getElementById("ledger");
+  try {
+    const r = await fetch("/api/entries");
+    const data = await r.json();
+    const entries = (data.entries || []).slice().sort((a, b) =>
+      (b.date || "").localeCompare(a.date || "") || b.id - a.id);
+    if (!entries.length) {
+      box.innerHTML = '<div class="empty">अभी कोई एंट्री दर्ज नहीं है।</div>';
+      return;
+    }
+    let html = "<table><tr><th>तारीख</th><th>प्रकार</th><th>घंटे</th><th>रकम (₹)</th><th>साइट</th></tr>";
+    for (const e of entries) {
+      html += "<tr><td>" + esc(e.date || "–") + "</td><td>" + esc(TYPE_LABELS[e.type] || e.type) +
+        "</td><td>" + esc(e.hours ?? "") + "</td><td>" + esc(e.amount ?? "") +
+        "</td><td>" + esc(e.site_name || "") + "</td></tr>";
+    }
+    box.innerHTML = html + "</table>";
+  } catch (e) {
+    box.innerHTML = '<div class="empty">खाता लोड नहीं हो सका।</div>';
+  }
+}
+
+document.getElementById("speak").addEventListener("click", () => {
+  if (!("speechSynthesis" in window)) {
+    alert("इस ब्राउज़र में आवाज़ उपलब्ध नहीं है।");
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(spokenText || "सारांश उपलब्ध नहीं है।");
+  u.lang = "hi-IN";
+  window.speechSynthesis.speak(u);
+});
+
+loadSummary();
+loadLedger();
+</script>
+</body>
+</html>
