@@ -1,6 +1,6 @@
 # KaamSathi
 
-KaamSaathi is a hackathon prototype idea for a voice-first Hindi work and payment diary for daily-wage construction workers.
+KaamSathi is a hackathon prototype idea for a voice-first Hindi work and payment diary for daily-wage construction workers.
 
 ## What it aims to do
 
@@ -14,7 +14,7 @@ In development. Features described above are planned for the prototype and may c
 
 ## Demo data and limitations
 
-The prototype will use fictional sample data. KaamSaathi does not verify work hours, decide who is right, calculate wages using assumed rates, or connect to real employers, banks, or government systems.
+The prototype will use fictional sample data. KaamSathi does not verify work hours, decide who is right, calculate wages using assumed rates, or connect to real employers, banks, or government systems.
 
 ## Run the backend with Docker Compose
 
