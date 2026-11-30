@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --timeout 10 --retries 1 --index-url https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt
 
 COPY app.py .
 COPY summary.py .
