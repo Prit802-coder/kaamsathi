@@ -301,6 +301,8 @@ def list_entries():
         ).fetchall()
     return jsonify({"entries": [dict(row) for row in rows]})
 
+from summary import summary_bp
+app.register_blueprint(summary_bp)
 
 @app.post("/api/workers/worker-demo/entries/<int:entry_id>/shares")
 def share_entry(entry_id):
