@@ -1,4 +1,4 @@
-# KaamSaathi
+# KaamSathi
 
 KaamSaathi is a hackathon prototype idea for a voice-first Hindi work and payment diary for daily-wage construction workers.
 
