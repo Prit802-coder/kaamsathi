@@ -6,6 +6,7 @@ import {
   Download, Eye, Pencil, HardHat, Square, Volume2, Pause, Play
 } from "lucide-react";
 import type { DiaryEntry, EntryType, PaymentItem, Role, ShareStatus, WorkOpportunity } from "./types";
+import { apiRequest } from "./api";
 
 type Page = "Home" | "My Diary" | "Add Entry" | "Shared Records" | "Payments" | "Agreements" | "Work History" | "Find Work" | "Workers" | "Find Workers" | "Profile";
 type Account = { name: string; email: string; password: string; role: Role; phone: string; skill: string; area: string; language: string };
@@ -79,16 +80,77 @@ export default function App() {
   const balance = Math.max(0, earnings - advances - received);
 
   useEffect(() => { if (session) localStorage.setItem("ks-session", JSON.stringify(session)); else localStorage.removeItem("ks-session"); }, [session]);
+  
   useEffect(() => {
     if (!userKey) return;
-    setEntries(load(`ks-entries-${userKey}`, []));
+
+    let cancelled = false;
+
     setPayments(load(`ks-payments-${userKey}`, []));
     setOpportunities(load(`ks-opportunities-${userKey}`, []));
     setDataOwner(userKey);
-    setProfileName(session?.name ?? ""); setProfilePhone(session?.phone ?? "");
-    setProfileSkill(session?.skill ?? ""); setProfileArea(session?.area ?? "");
+
+    setProfileName(session?.name ?? "");
+    setProfilePhone(session?.phone ?? "");
+    setProfileSkill(session?.skill ?? "");
+    setProfileArea(session?.area ?? "");
     setProfileLanguage(session?.language ?? "Hindi");
+
+    async function loadBackendEntries() {
+      try {
+        const response = await apiRequest<{
+          entries: Array<{
+            id: number;
+            date: string | null;
+            type: string;
+            recognized_text: string;
+            site_name: string | null;
+            hours: number | null;
+            amount: number | null;
+          }>;
+        }>("/api/entries");
+
+        if (cancelled) return;
+
+        const typeMap: Record<string, EntryType> = {
+          work_hours: "Work",
+          overtime: "Overtime",
+          advance: "Advance",
+          payment: "Payment",
+        };
+
+        const backendEntries: DiaryEntry[] = response.entries
+          .slice()
+          .reverse()
+          .map(entry => ({
+            id: `API-${entry.id}`,
+            date: entry.date || "",
+            type: typeMap[entry.type] ?? "Work",
+            title: entry.recognized_text,
+            hours: entry.hours ?? undefined,
+            amount: entry.amount ?? undefined,
+            site: entry.site_name || "Not specified",
+            notes: "",
+            ownerRole: role,
+            shareStatus: "Private",
+          }));
+
+        setEntries(backendEntries);
+      } catch (error) {
+        if (cancelled) return;
+
+        showNotice("Could not load diary from the backend. Showing saved browser entries.");
+        setEntries(load(`ks-entries-${userKey}`, []));
+      }
+    }
+
+    loadBackendEntries();
+
+    return () => {
+      cancelled = true;
+    };
   }, [userKey]);
+
   useEffect(() => { if (userKey && dataOwner === userKey) localStorage.setItem(`ks-entries-${userKey}`, JSON.stringify(entries)); }, [entries, userKey]);
   useEffect(() => { if (userKey && dataOwner === userKey) localStorage.setItem(`ks-payments-${userKey}`, JSON.stringify(payments)); }, [payments, userKey]);
   useEffect(() => { if (userKey && dataOwner === userKey) localStorage.setItem(`ks-opportunities-${userKey}`, JSON.stringify(opportunities)); }, [opportunities, userKey]);
@@ -118,13 +180,102 @@ export default function App() {
     }
   }
   function logout() { stopRecording(); setSession(null); setPage("Home"); setAuthMode("login"); setAuthPassword(""); setSelectedEntry(null); }
-  function saveEntry() {
-    if (!entryTitle.trim()) { showNotice("Please add a short description before saving."); return; }
-    const newEntry: DiaryEntry = { id: `E-${Date.now()}`, date: entryDate, type: entryType, title: entryTitle.trim(), hours: entryHours ? Number(entryHours) : undefined, amount: entryAmount ? Number(entryAmount) : undefined, site: entrySite.trim() || "Not specified", notes: entryNotes.trim(), ownerRole: role, shareStatus: "Private" };
-    setEntries(current => [newEntry, ...current]);
-    setEntryTitle(""); setEntryHours("8"); setEntryAmount(""); setEntrySite(""); setEntryNotes(""); setVoiceText("");
-    setPage("My Diary"); showNotice("Your entry has been saved in this account's private diary.");
+  
+  async function saveEntry() {
+    if (!entryTitle.trim()) {
+      showNotice("Please add a short description before saving.");
+      return;
+    }
+
+    const backendType = {
+      Work: "work_hours",
+      Overtime: "overtime",
+      Advance: "advance",
+      Payment: "payment",
+    }[entryType];
+
+    const hours =
+      entryType === "Work" || entryType === "Overtime"
+        ? Number(entryHours)
+        : null;
+
+    const amount =
+      entryType === "Advance" || entryType === "Payment"
+        ? Number(entryAmount)
+        : null;
+
+    if (
+      (hours !== null && (!Number.isFinite(hours) || hours <= 0)) ||
+      (amount !== null && (!Number.isFinite(amount) || amount <= 0))
+    ) {
+      showNotice(
+        entryType === "Work" || entryType === "Overtime"
+          ? "Please enter valid positive hours."
+          : "Please enter a valid positive amount."
+      );
+      return;
+    }
+
+    const recognizedText = [entryTitle.trim(), entryNotes.trim()]
+      .filter(Boolean)
+      .join(" — ");
+
+    try {
+      const saved = await apiRequest<{
+        id: number;
+        date: string | null;
+        type: string;
+        recognized_text: string;
+        site_name: string | null;
+        hours: number | null;
+        amount: number | null;
+      }>("/api/entries", {
+        method: "POST",
+        body: JSON.stringify({
+          confirmed: true,
+          type: backendType,
+          recognized_text: recognizedText,
+          date: entryDate,
+          site_name: entrySite.trim() || null,
+          hours,
+          amount,
+          visibility: "private",
+        }),
+      });
+
+      const newEntry: DiaryEntry = {
+        id: `API-${saved.id}`,
+        date: saved.date || entryDate,
+        type: entryType,
+        title: saved.recognized_text,
+        hours: saved.hours ?? undefined,
+        amount: saved.amount ?? undefined,
+        site: saved.site_name || "Not specified",
+        notes: "",
+        ownerRole: role,
+        shareStatus: "Private",
+      };
+
+      setEntries(current => [newEntry, ...current]);
+
+      setEntryTitle("");
+      setEntryHours("8");
+      setEntryAmount("");
+      setEntrySite("");
+      setEntryNotes("");
+      setVoiceText("");
+
+      setPage("My Diary");
+      showNotice("Your entry has been saved to the KaamSaathi backend.");
+    } catch (error) {
+      showNotice(
+        error instanceof Error
+          ? `Could not save entry: ${error.message}`
+          : "Could not save entry. Please try again."
+      );
+    }
   }
+
   function shareEntry() {
     if (!selectedEntry) return;
     const name = window.prompt("Enter the connected contractor's name or unique ID:");
