@@ -56,6 +56,7 @@ $entry = @{
   date = "2026-11-28"
   site_name = "Demo Site"
   hours = 8
+  expected_amount = 1200
 } | ConvertTo-Json
 
 Invoke-RestMethod -Method Post `
@@ -79,6 +80,13 @@ Entries are stored in `backend/kaamsathi.db`. That database and its SQLite
 sidecar files are ignored by Git. Omitted optional fields stay empty; the
 backend does not fill them in or calculate wages.
 
+For `work_hours` entries, `expected_amount` is optional and records the amount
+the worker says they were told to expect. It is not calculated from hours or
+verified. Send a finite, non-negative number when including it; omit it when
+there is no recorded expected amount. `work_hours` and `overtime` entries
+require positive `hours`; `advance` and `payment` entries require positive
+`amount`.
+
 ## View a weekly worker summary
 
 Get the demo worker's summary for a seven-day period:
@@ -92,6 +100,12 @@ through Sunday) is used. The response includes only dated, saved entries
 within that period. `days_with_entries` counts distinct dates with entries; it
 does not indicate whether the worker worked on dates without entries. Hours
 and totals come from saved entry fields only; no wages are calculated.
+`recorded_expected_pay_total` sums only worker-stated `expected_amount` values
+from `work_hours` entries. The expected total, `payments_received_total`, and
+`recorded_difference` are only a comparison of amounts recorded by the worker;
+expected amounts are not calculated or verified. `recorded_difference` is
+`null` and `comparison_available` is `false` when no expected amount was
+recorded that week.
 Contractor-response counts describe shared entries only. An entry is awaiting a
 response when it has been shared with `contractor-demo` and has no response;
 it is marked disputed when a `disagree` response exists. A response does not
@@ -112,7 +126,10 @@ Example response:
   "recorded_work_hours": 8.0,
   "recorded_overtime_hours": 0,
   "advances_total": 0,
+  "recorded_expected_pay_total": 1200.0,
   "payments_received_total": 0,
+  "recorded_difference": 1200.0,
+  "comparison_available": true,
   "entries_awaiting_contractor_response": 0,
   "entries_marked_disputed": 0
 }

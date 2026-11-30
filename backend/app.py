@@ -51,6 +51,7 @@ def initialize_database(connection):
             site_name TEXT,
             hours REAL,
             amount REAL,
+            expected_amount REAL,
             visibility TEXT NOT NULL DEFAULT 'private'
                 CHECK (visibility IN ('private', 'shared'))
         )
@@ -63,6 +64,8 @@ def initialize_database(connection):
         connection.execute(
             "ALTER TABLE entries ADD COLUMN worker_id TEXT NOT NULL DEFAULT 'worker-demo'"
         )
+    if "expected_amount" not in entry_columns:
+        connection.execute("ALTER TABLE entries ADD COLUMN expected_amount REAL")
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS entry_shares (
@@ -181,6 +184,10 @@ def create_entry():
         return jsonify({
             "error": "type must be work_hours, overtime, advance, or payment."
         }), 400
+    if "expected_amount" in payload and entry_type != "work_hours":
+        return jsonify({
+            "error": "expected_amount is only valid for work_hours entries."
+        }), 400
 
     recognized_text = payload.get("recognized_text")
     if not isinstance(recognized_text, str) or not recognized_text.strip():
@@ -201,17 +208,50 @@ def create_entry():
     if site_name is not None and not isinstance(site_name, str):
         return jsonify({"error": "site_name must be a string or null."}), 400
 
+    required_field = (
+        "hours" if entry_type in ("work_hours", "overtime") else "amount"
+    )
+    required_value_error = (
+        f"{required_field} must be a positive finite number for {entry_type} entries."
+    )
     numeric_values = {}
-    for field in ("hours", "amount"):
+    for field in ("hours", "amount", "expected_amount"):
         value = payload.get(field)
+        if field == "expected_amount" and field in payload and value is None:
+            return jsonify({
+                "error": "expected_amount must be a finite, non-negative number."
+            }), 400
         if value is not None:
             if isinstance(value, bool) or not isinstance(value, (int, float)):
+                if field == "expected_amount":
+                    return jsonify({
+                        "error": "expected_amount must be a finite, non-negative number."
+                    }), 400
+                if field == required_field:
+                    return jsonify({"error": required_value_error}), 400
                 return jsonify({"error": f"{field} must be a number or null."}), 400
             if isinstance(value, int) and not -(2**63) <= value < 2**63:
                 return jsonify({"error": f"{field} is outside the supported range."}), 400
             if isinstance(value, float) and not math.isfinite(value):
+                if field == "expected_amount":
+                    return jsonify({
+                        "error": "expected_amount must be a finite, non-negative number."
+                    }), 400
+                if field == required_field:
+                    return jsonify({"error": required_value_error}), 400
                 return jsonify({"error": f"{field} must be a finite number."}), 400
         numeric_values[field] = value
+
+    if (
+        numeric_values["expected_amount"] is not None
+        and numeric_values["expected_amount"] < 0
+    ):
+        return jsonify({
+            "error": "expected_amount must be a non-negative number."
+        }), 400
+
+    if numeric_values[required_field] is None or numeric_values[required_field] <= 0:
+        return jsonify({"error": required_value_error}), 400
 
     visibility = payload.get("visibility", "private")
     if visibility != "private":
@@ -226,6 +266,7 @@ def create_entry():
         site_name.strip() if site_name is not None else None,
         numeric_values["hours"],
         numeric_values["amount"],
+        numeric_values["expected_amount"],
         visibility,
         DEMO_WORKER_ID,
     )
@@ -236,8 +277,9 @@ def create_entry():
             cursor = connection.execute(
                 """
                 INSERT INTO entries
-                    (type, recognized_text, date, site_name, hours, amount, visibility, worker_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    (type, recognized_text, date, site_name, hours, amount,
+                     expected_amount, visibility, worker_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 values,
             )
@@ -445,6 +487,12 @@ def worker_weekly_summary():
                     AS advances_total,
                 COALESCE(SUM(CASE WHEN e.type = 'payment' THEN e.amount ELSE 0 END), 0)
                     AS payments_received_total,
+                COALESCE(SUM(
+                    CASE WHEN e.type = 'work_hours' THEN e.expected_amount ELSE 0 END
+                ), 0) AS recorded_expected_pay_total,
+                COUNT(CASE
+                    WHEN e.type = 'work_hours' AND e.expected_amount IS NOT NULL THEN 1
+                END) AS entries_with_expected_amount,
                 COUNT(DISTINCT CASE WHEN EXISTS (
                     SELECT 1
                     FROM entry_shares AS s
@@ -480,6 +528,9 @@ def worker_weekly_summary():
             ),
         ).fetchone()
 
+    comparison_available = summary["entries_with_expected_amount"] > 0
+    recorded_expected_pay_total = summary["recorded_expected_pay_total"]
+    payments_received_total = summary["payments_received_total"]
     return jsonify({
         "worker_id": DEMO_WORKER_ID,
         "period_start": start_date.isoformat(),
@@ -492,7 +543,14 @@ def worker_weekly_summary():
         "recorded_work_hours": summary["recorded_work_hours"],
         "recorded_overtime_hours": summary["recorded_overtime_hours"],
         "advances_total": summary["advances_total"],
-        "payments_received_total": summary["payments_received_total"],
+        "recorded_expected_pay_total": recorded_expected_pay_total,
+        "payments_received_total": payments_received_total,
+        "recorded_difference": (
+            recorded_expected_pay_total - payments_received_total
+            if comparison_available
+            else None
+        ),
+        "comparison_available": comparison_available,
         "entries_awaiting_contractor_response":
             summary["entries_awaiting_contractor_response"],
         "entries_marked_disputed": summary["entries_marked_disputed"],
