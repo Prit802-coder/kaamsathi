@@ -9,20 +9,12 @@ export interface DiaryEntry {
   title: string;
   hours?: number;
   amount?: number;
+  expectedAmount?: number;
   site: string;
   notes: string;
   ownerRole: Role;
   shareStatus: ShareStatus;
   sharedWith?: string;
-}
-
-export interface PaymentItem {
-  id: string;
-  date: string;
-  description: string;
-  amount: number;
-  kind: "Earning" | "Advance" | "Payment made" | "Payment received";
-  confirmation: "Confirmed" | "Awaiting confirmation";
 }
 
 export interface WorkOpportunity {
