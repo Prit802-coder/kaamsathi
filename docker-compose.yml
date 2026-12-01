@@ -11,6 +11,8 @@ services:
   frontend:
     build:
       context: ./frontend
+    environment:
+      BACKEND_URL: http://backend:5000
     ports:
       - "5000:80"
     depends_on:

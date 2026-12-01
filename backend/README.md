@@ -29,6 +29,9 @@ private. The worker must explicitly share an entry with the fictional
    .\.venv\Scripts\python.exe app.py
    ```
 
+This command uses Flask's built-in development server. The backend Docker
+image uses Gunicorn on `0.0.0.0:5000`.
+
 Keep the terminal open while the server is running. Visit
 <http://127.0.0.1:5000/api/health> in your browser to check the health route.
 For a preview, open a second terminal in VS Code and send JSON with PowerShell:
@@ -76,9 +79,16 @@ Invoke-RestMethod -Method Get `
   -Uri http://127.0.0.1:5000/api/workers/worker-demo/entries
 ```
 
-Entries are stored in `backend/kaamsathi.db`. That database and its SQLite
+Entries are stored in `backend/kaamsathi.db` by default. Set the
+`DATABASE_PATH` environment variable to override that location; its parent
+directory is created when the backend starts. That database and its SQLite
 sidecar files are ignored by Git. Omitted optional fields stay empty; the
 backend does not fill them in or calculate wages.
+
+For Railway, mount a persistent volume at `/data` and set
+`DATABASE_PATH=/data/kaamsathi.db`. Use one backend replica with SQLite, and
+keep all deployed data fictional because this prototype does not provide real
+authentication.
 
 For `work_hours` entries, `expected_amount` is optional and records the amount
 the worker says they were told to expect. It is not calculated from hours or

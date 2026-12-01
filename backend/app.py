@@ -1,5 +1,6 @@
 import json
 import math
+import os
 import re
 import sqlite3
 import uuid
@@ -11,7 +12,13 @@ from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
-DATABASE_PATH = Path(__file__).resolve().with_name("kaamsathi.db")
+DATABASE_PATH = Path(
+    os.environ.get(
+        "DATABASE_PATH",
+        str(Path(__file__).resolve().with_name("kaamsathi.db")),
+    )
+)
+DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
 DEMO_WORKER_ID = "worker-demo"
 DEMO_CONTRACTOR_ID = "contractor-demo"
 ENTRY_TYPES = {"work_hours", "overtime", "advance", "payment"}

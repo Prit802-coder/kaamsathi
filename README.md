@@ -8,35 +8,61 @@ Workers can record work hours, overtime, advances, and payments by voice. The ap
 
 Workers keep their ledger private by default. If they choose to share an entry, a sample supervisor can confirm it, suggest a correction, or disagree. Both responses remain visible.
 
-## Project status
-
-In development. Features described above are planned for the prototype and may change as we build and test it.
-
 ## Demo data and limitations
 
 The prototype will use fictional sample data. KaamSathi does not verify work hours, decide who is right, calculate wages using assumed rates, or connect to real employers, banks, or government systems.
 
-## Run the backend with Docker Compose
+## Run the app locally with Docker Compose
 
-This Docker Compose setup runs **only the Flask backend**; there is no
-frontend yet, so it is not the complete hackathon app. From the repository
-root, start the backend with:
+From the repository root, build and start both the frontend and backend:
 
 ```powershell
 docker compose up --build
 ```
 
-Leave that terminal open while it runs. The backend health check is at
-<http://localhost:5000/api/health>.
+Open <http://localhost:5000> for the frontend. Its `/api/` requests are
+proxied to the backend inside the Compose network. The health check is
+available at <http://localhost:5000/api/health>.
 
 Press **Ctrl+C** in that terminal to stop the service. Alternatively, start it
 in the background with `docker compose up --build -d` and stop it with
 `docker compose down` from the repository root.
 
-The Compose service mounts the local `backend/` directory into the container.
-SQLite therefore uses `backend/kaamsaathi.db` on the host: the supplied local
-database and its fictional demo entry remain in place, and new entries survive
-container stops and rebuilds. The database is ignored by Git, so a fresh clone
-may not contain it; the backend creates the database and tables when a
-database-backed route is first used, but it does not automatically add the
-demo entry. No `.env` file or API keys are required.
+Compose mounts the local `backend/` directory into the backend container.
+SQLite therefore uses `backend/kaamsathi.db` on the host by default, and data
+survives container rebuilds. A fresh clone may not contain the database; the
+backend creates its database and tables when a database-backed route is first
+used. No `.env` file or API keys are required for local Compose.
+
+## Deploy two services to Railway
+
+Create two Railway services from this same GitHub repository and deploy them
+in the same Railway project environment:
+
+| Service | Root directory | Container port | Networking |
+| --- | --- | --- | --- |
+| `backend` | `/backend` | `5000` | Private; no public domain required |
+| `frontend` | `/frontend` | `80` | Public; route HTTP to port `80` |
+
+Both services use their existing Dockerfiles. The frontend Nginx startup
+template reads `BACKEND_URL`. Set the frontend Railway variable to:
+
+```text
+BACKEND_URL=http://${{backend.RAILWAY_PRIVATE_DOMAIN}}:5000
+```
+
+Attach a Railway volume to the backend service with mount path `/data`, and
+set this backend variable:
+
+```text
+DATABASE_PATH=/data/kaamsathi.db
+```
+
+Do not mount the volume over `/app`; that directory contains the backend
+application. Keep the backend at one replica when using SQLite. The local
+Compose configuration uses the default database path and its existing
+`./backend:/app` bind mount, so these Railway settings do not change local
+development.
+
+This prototype has no real authentication. Deploy and test it with fictional
+demo data only; do not enter real worker or payment information.
